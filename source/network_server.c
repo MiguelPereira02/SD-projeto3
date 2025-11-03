@@ -21,6 +21,7 @@
 #include "message-private.h"
 
 static int listening_socket = -1;
+static int num_clientes_ativos = 0;
 
 int network_server_init(short port) {
     int sockfd;
@@ -64,6 +65,7 @@ int network_server_init(short port) {
 int network_main_loop(int sockfd, struct list_t *list) {
     struct sockaddr_in client_addr;
     socklen_t client_size = sizeof(client_addr);
+    pthread_t thread_id;
 
     if (sockfd < 0 || list == NULL) return -1;
 
@@ -73,17 +75,26 @@ int network_main_loop(int sockfd, struct list_t *list) {
             perror("Erro em accept");
             return -1;
         }
+        pthread_mutex_lock(&mutex);
+        if (num_clientes_ativos < 5) {
+            pthread_create(&thread_id, NULL, handle_client_thread, client_socket);
+            num_clientes_ativos++;
+            pthread_mutex_unlock(&mutex);
+} else {  
+        MessageT *msg = NULL;  
+        msg->opcode = MessageT__OPCODE__OP_BUSY;  
+        msg->c_type = MessageT__C_TYPE__CT_NONE;
+        network_send(client_socket, msg);
+        close(client_socket);  
+        return -1;
+    }
+}
+}
 
-        printf("Connection established!\n");
-
-        while (1) {
-            MessageT *msg = network_receive(client_socket);
-            if (msg == NULL) {
-                printf("Connection closed.\n");
-                network_server_close(client_socket);
-                printf("Server ready, waiting for connections\n");
-                break;
-            }
+void* client_handler_thread() {
+    MessageT *message;
+    printf("Connection established with client!\n");
+    while ((message = network_receive(connsockfd))!= NULL) {
 
             if (invoke(msg, list) < 0) {
                 msg->opcode = MESSAGE_T__OPCODE__OP_ERROR;

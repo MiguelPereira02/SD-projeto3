@@ -51,4 +51,16 @@ int network_server_close(int socket);
 /* Sinaliza término e fecha FDs internos (desbloqueia accept/read)*/
 void network_server_request_shutdown(void);
 
+/* Thread handler para cada cliente conectado */
+void* client_handler_thread(void *arg);
+
+/* Imprime log de requisição no arquivo de log */
+void print_log_request(MessageT *msg, const char *client_ip, int server_port);
+
+/* Converte enum Marca para string */
+const char* marca_to_string(Marca marca);
+
+/* Converte enum Combustivel para string */
+const char* combustivel_to_string(Combustivel combustivel);
+
 #endif

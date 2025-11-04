@@ -11,10 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <errno.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <arpa/inet.h>
 #include <netdb.h>
 #include <stdint.h>
 #include "sdmessage.pb-c.h"
@@ -51,18 +49,45 @@ int network_connect(struct rlist_t *rlist) {
         network_close(rlist);
         return -1;
     }
-    MessageT *connection = network_receive(rlist->sockfd);
-    if (connection == NULL) {
+    
+    uint16_t msg_size;
+    
+    if (read_all(rlist->sockfd, &msg_size, sizeof(uint16_t)) <= 0) {
         perror("Erro ao receber mensagem do servidor");
         network_close(rlist);
         return -1;
     }
-    if(connection->opcode == MESSAGE_T__OPCODE__OP_BUSY ) {
+    
+    msg_size = ntohs(msg_size);
+    uint8_t *buffer = malloc(msg_size);
+    if (buffer == NULL) {
+        network_close(rlist);
+        return -1;
+    }
+    
+    if (read_all(rlist->sockfd, buffer, msg_size) <= 0) {
+        free(buffer);
+        perror("Erro ao receber dados da mensagem do servidor");
+        network_close(rlist);
+        return -1;
+    }
+    
+    MessageT *connection = message_t__unpack(NULL, msg_size, buffer);
+    free(buffer);
+    
+    if (connection == NULL) {
+        network_close(rlist);
+        return -1;
+    }
+    
+    if (connection->opcode == MESSAGE_T__OPCODE__OP_BUSY) {
         message_t__free_unpacked(connection, NULL);
         printf("Server busy. Try again later.\n");
         network_close(rlist);
         return -1;
     }
+    
+    message_t__free_unpacked(connection, NULL);
     return 0;
 }
 

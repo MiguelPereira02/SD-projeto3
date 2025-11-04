@@ -33,22 +33,24 @@ int invoke(MessageT *msg, struct list_t *list) {
 
     switch (msg->opcode) {
         
-        case MESSAGE_T__OPCODE__OP_ADD:  
+        case MESSAGE_T__OPCODE__OP_ADD:
+            if (msg->c_type != MESSAGE_T__C_TYPE__CT_DATA || msg->data == NULL) {
+                msg->opcode = MESSAGE_T__OPCODE__OP_ERROR;
+                msg->c_type = MESSAGE_T__C_TYPE__CT_NONE;
+                return -1;
+            }
+            
             struct data_t *car = data_create(msg->data->ano,
                                              msg->data->preco,
                                              (enum marca_t) msg->data->marca,
                                              msg->data->modelo,
                                              (enum combustivel_t) msg->data->combustivel);
 
-            if (msg->c_type != MESSAGE_T__C_TYPE__CT_DATA || msg->data == NULL) {
-                msg->opcode = MESSAGE_T__OPCODE__OP_ERROR;
-                msg->c_type = MESSAGE_T__C_TYPE__CT_NONE;
-                return -1;
-            }
             if (list_add(list, car) == 0) {
                 msg->opcode += 1; 
                 msg->c_type = MESSAGE_T__C_TYPE__CT_NONE;
             } else {
+                data_destroy(car);
                 msg->opcode = MESSAGE_T__OPCODE__OP_ERROR;
                 msg->c_type = MESSAGE_T__C_TYPE__CT_NONE;
             }

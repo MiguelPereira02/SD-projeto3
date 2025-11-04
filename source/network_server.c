@@ -11,7 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <errno.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -102,7 +101,7 @@ int network_main_loop(int sockfd, struct list_t *list) {
     server_port = ntohs(server_addr.sin_port);
 
     while (1) {
-        MessageT *msg = MESSAGE_T__INIT;
+        MessageT msg = MESSAGE_T__INIT;
         int client_socket = accept(sockfd, (struct sockaddr *)&client_addr, &client_size);
         if (client_socket < 0) {
             perror("Erro em accept");
@@ -125,26 +124,26 @@ int network_main_loop(int sockfd, struct list_t *list) {
             fprintf(log, "%ld %s:%d CONNECT\n", tv.tv_sec, client_ip, server_port);
             fflush(log);
             pthread_mutex_unlock(&log_mutex);
-            
             num_clientes_ativos++;
             pthread_mutex_unlock(&clients_mutex);
+            
+            msg.opcode = MessageT__OPCODE__OP_READY;  
+            msg.c_type = MessageT__C_TYPE__CT_NONE;
+            network_send(client_socket, &msg);
         } 
         else {
-            msg->opcode = MessageT__OPCODE__OP_BUSY;
-            msg->c_type = MessageT__C_TYPE__CT_NONE;
-            network_send(client_socket, msg);
+            pthread_mutex_unlock(&clients_mutex);
+            msg.opcode = MessageT__OPCODE__OP_BUSY;
+            msg.c_type = MessageT__C_TYPE__CT_NONE;
+            network_send(client_socket, &msg);
             close(client_socket);
-            return -1;
         }
-        msg->opcode = MessageT__OPCODE__OP_READY;  
-        msg->c_type = MessageT__C_TYPE__CT_NONE;
-        network_send(client_socket, msg);
-}
+    }
     return 0;
 }
 
 void* client_handler_thread(void *arg) {
-    thread_args_t *args = (thread_args_t *)arg;
+    thread_args *args = (thread_args *)arg;
     int connsockfd = args->client_socket;
     char client_ip[INET_ADDRSTRLEN];
     strcpy(client_ip, args->client_ip);
@@ -183,6 +182,7 @@ void* client_handler_thread(void *arg) {
     pthread_mutex_lock(&clients_mutex);
     num_clientes_ativos--;
     pthread_mutex_unlock(&clients_mutex);
+    pthread_exit(NULL);
     return NULL;
 }
 
@@ -257,24 +257,41 @@ void network_server_request_shutdown(void) {
     }
 }
 
+const char* marca_to_string(Marca marca) {
+    switch(marca) {
+        case MARCA__MARCA_TOYOTA: return "TOYOTA";
+        case MARCA__MARCA_BMW: return "BMW";
+        case MARCA__MARCA_RENAULT: return "RENAULT";
+        case MARCA__MARCA_AUDI: return "AUDI";
+        case MARCA__MARCA_MERCEDES: return "MERCEDES";
+        default: return "UNKNOWN";
+    }
+}
+
 void print_log_request(MessageT *msg, const char *client_ip, int server_port) {
     struct timeval tv;
     gettimeofday(&tv, NULL);
     switch(msg->opcode) {
         case MESSAGE_T__OPCODE__OP_ADD:
-            fprintf(log, "%ld %s:%d REQUEST OP_ADD %s %s %d\n", tv.tv_sec, client_ip, server_port,msg->data->marca, msg->data->modelo, msg->data->ano);
+            fprintf(log, "%ld %s:%d REQUEST OP_ADD CT_DATA %s %s %d\n", tv.tv_sec, client_ip, server_port, 
+                    marca_to_string(msg->data->marca), msg->data->modelo, msg->data->ano);
             break;
         case MESSAGE_T__OPCODE__OP_DEL:
-            fprintf(log, "%ld %s:%d REQUEST OP_DEL %s\n", tv.tv_sec, client_ip, server_port, msg->data->modelo);
+            fprintf(log, "%ld %s:%d REQUEST OP_DEL CT_MODEL %s\n", tv.tv_sec, client_ip, server_port, msg->data->modelo);
+            break;
+        case MESSAGE_T__OPCODE__OP_GETMODELS:
+            fprintf(log, "%ld %s:%d REQUEST OP_GETMODELS CT_NONE %s\n", tv.tv_sec, client_ip, server_port, 
+                    marca_to_string(msg->data->marca));
+            break;
+        case MESSAGE_T__OPCODE__OP_GETLISTBYTEAR:
+            fprintf(log, "%ld %s:%d REQUEST OP_GETLISTBYTEAR CT_NONE %d\n", tv.tv_sec, client_ip, server_port, msg->result);
             break;
         case MESSAGE_T__OPCODE__OP_GET:
-            fprintf(log, "%ld %s:%d REQUEST OP_GET %s\n", tv.tv_sec, client_ip, server_port, msg->data->modelo);
-            break;
-        case MESSAGE_T__OPCODE__OP_ORDER:
-            fprintf(log, "%ld %s:%d REQUEST ORDER %d\n", tv.tv_sec, client_ip, server_port, msg->result);
+            fprintf(log, "%ld %s:%d REQUEST OP_GET CT_MARCA %s\n", tv.tv_sec, client_ip, server_port, 
+                    marca_to_string(msg->data->marca));
             break;
         default:
-            fprintf(log, "%ld %s:%d REQUEST %d %d\n", tv.tv_sec, client_ip, server_port, msg->opcode, msg->c_type);
+            fprintf(log, "%ld %s:%d REQUEST OP_SIZE CT_NONE\n", tv.tv_sec, client_ip, server_port);
             break;
     }
     fflush(log);

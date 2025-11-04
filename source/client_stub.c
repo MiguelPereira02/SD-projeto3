@@ -104,6 +104,9 @@ int rlist_remove_by_model(struct rlist_t *rlist, const char *modelo){
     message.n_models = 1; 
 
     MessageT *answer = network_send_receive(rlist, &message);
+    free(message.models[0]);
+    free(message.models);
+
     if(answer == NULL){
         return -1;
     }
@@ -121,9 +124,11 @@ struct data_t *rlist_get_by_marca(struct rlist_t *rlist, enum marca_t marca){
     message.c_type = MESSAGE_T__C_TYPE__CT_MARCA;
     message.result = (int32_t) marca;
     
-
     MessageT *answer = network_send_receive(rlist, &message);
 
+    if(answer == NULL){
+        return NULL;
+    }
     struct data_t *car = NULL;
     if(answer->opcode == MESSAGE_T__OPCODE__OP_GET + 1 && answer->c_type == MESSAGE_T__C_TYPE__CT_DATA &&
        answer->data != NULL){

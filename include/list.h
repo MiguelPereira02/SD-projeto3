@@ -69,11 +69,4 @@ char **list_get_model_list(struct list_t *list);
  */
 int list_free_model_list(char **models);
 
-/* Devolve um array de ponteiros (terminado em NULL) para TODOS os carros.
- * Cada elemento do array aponta para dados internos da lista (não duplicados).
- * Cabe a quem chama libertar APENAS o array (free(result)), nunca os data_t*.
- * Retorna NULL em caso de erro.
- */
-struct data_t **list_get_all(struct list_t *list);
-
 #endif

@@ -14,19 +14,37 @@
 #include <errno.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <sys/time.h>
 
 #include "sdmessage.pb-c.h"
 #include "network_server.h"
 #include "list_skel.h"
 #include "message-private.h"
 
+typedef struct {
+    int client_socket;
+    char client_ip[INET_ADDRSTRLEN];
+    int server_port;
+} thread_args;
+
 static int listening_socket = -1;
 static int num_clientes_ativos = 0;
+static struct list_t *global_list = NULL;
+pthread_mutex_t log_mutex;
+pthread_mutex_t list_mutex;
+pthread_mutex_t clients_mutex;
+FILE *log;
 
 int network_server_init(short port) {
     int sockfd;
     struct sockaddr_in server_addr;
     int reuse = 1;
+    
+    pthread_mutex_init(&log_mutex, NULL);
+    pthread_mutex_init(&list_mutex, NULL);
+    pthread_mutex_init(&clients_mutex, NULL);
 
     sockfd = socket(AF_INET, SOCK_STREAM, 0);
     if (sockfd < 0) {
@@ -58,61 +76,116 @@ int network_server_init(short port) {
         return -1;
     }
 
+    log = fopen("server.log", "a");
+    if (log == NULL) {
+        perror("Erro ao abrir server.log");
+        return -1;
+    }
+
     listening_socket = sockfd;
     return sockfd;
 }
 
 int network_main_loop(int sockfd, struct list_t *list) {
-    struct sockaddr_in client_addr;
+    struct sockaddr_in client_addr, server_addr;
     socklen_t client_size = sizeof(client_addr);
+    socklen_t server_len = sizeof(server_addr);
     pthread_t thread_id;
+    char client_ip[INET_ADDRSTRLEN];
+    int server_port;
+    struct timeval tv;
 
     if (sockfd < 0 || list == NULL) return -1;
+    
+    global_list = list; 
+    getsockname(sockfd, (struct sockaddr*)&server_addr, &server_len);
+    server_port = ntohs(server_addr.sin_port);
 
     while (1) {
+        MessageT *msg = MESSAGE_T__INIT;
         int client_socket = accept(sockfd, (struct sockaddr *)&client_addr, &client_size);
         if (client_socket < 0) {
             perror("Erro em accept");
             return -1;
         }
-        pthread_mutex_lock(&mutex);
+        inet_ntop(AF_INET, &client_addr.sin_addr, client_ip, INET_ADDRSTRLEN);
+        
+        pthread_mutex_lock(&clients_mutex);
         if (num_clientes_ativos < 5) {
-            pthread_create(&thread_id, NULL, handle_client_thread, client_socket);
+            thread_args *args = malloc(sizeof(thread_args));
+            args->client_socket = client_socket;
+            strcpy(args->client_ip, client_ip);
+            args->server_port = server_port;
+            
+            pthread_create(&thread_id, NULL, client_handler_thread, args);
+            pthread_detach(thread_id);
+            
+            gettimeofday(&tv, NULL);
+            pthread_mutex_lock(&log_mutex);
+            fprintf(log, "%ld %s:%d CONNECT\n", tv.tv_sec, client_ip, server_port);
+            fflush(log);
+            pthread_mutex_unlock(&log_mutex);
+            
             num_clientes_ativos++;
-            pthread_mutex_unlock(&mutex);
-} else {  
-        MessageT *msg = NULL;  
-        msg->opcode = MessageT__OPCODE__OP_BUSY;  
+            pthread_mutex_unlock(&clients_mutex);
+        } 
+        else {
+            msg->opcode = MessageT__OPCODE__OP_BUSY;
+            msg->c_type = MessageT__C_TYPE__CT_NONE;
+            network_send(client_socket, msg);
+            close(client_socket);
+            return -1;
+        }
+        msg->opcode = MessageT__OPCODE__OP_READY;  
         msg->c_type = MessageT__C_TYPE__CT_NONE;
         network_send(client_socket, msg);
-        close(client_socket);  
-        return -1;
-    }
 }
-}
-
-void* client_handler_thread() {
-    MessageT *message;
-    printf("Connection established with client!\n");
-    while ((message = network_receive(connsockfd))!= NULL) {
-
-            if (invoke(msg, list) < 0) {
-                msg->opcode = MESSAGE_T__OPCODE__OP_ERROR;
-                msg->c_type = MESSAGE_T__C_TYPE__CT_NONE;
-            }
-
-            if (network_send(client_socket, msg) < 0) {
-                message_t__free_unpacked(msg, NULL);
-                perror("Erro ao enviar resposta ao cliente.\n A desconectar.");
-                network_server_close(client_socket);
-                break;
-            }
-            message_t__free_unpacked(msg, NULL);
-        }
-    }
-
     return 0;
 }
+
+void* client_handler_thread(void *arg) {
+    thread_args_t *args = (thread_args_t *)arg;
+    int connsockfd = args->client_socket;
+    char client_ip[INET_ADDRSTRLEN];
+    strcpy(client_ip, args->client_ip);
+    int server_port = args->server_port;
+    free(args);
+    
+    MessageT *msg;
+    struct timeval tv;
+    printf("Connection established with client!\n");
+    
+    while ((msg = network_receive(connsockfd)) != NULL) {
+        pthread_mutex_lock(&log_mutex);
+        print_log_request(msg, client_ip, server_port);
+        pthread_mutex_unlock(&log_mutex);
+        pthread_mutex_lock(&list_mutex);
+        if (invoke(msg, global_list) < 0) {
+            msg->opcode = MESSAGE_T__OPCODE__OP_ERROR;
+            msg->c_type = MESSAGE_T__C_TYPE__CT_NONE;
+        }
+        pthread_mutex_unlock(&list_mutex);
+        
+        if (network_send(connsockfd, msg) < 0) {
+            message_t__free_unpacked(msg, NULL);
+            perror("Erro ao enviar resposta ao cliente.\n A desconectar.");
+            break;
+        }
+        message_t__free_unpacked(msg, NULL);
+    }
+    
+    close(connsockfd);
+    gettimeofday(&tv, NULL);
+    pthread_mutex_lock(&log_mutex);
+    fprintf(log, "%ld %s:%d CLOSE\n", tv.tv_sec, client_ip, server_port);
+    fflush(log);
+    pthread_mutex_unlock(&log_mutex);
+    pthread_mutex_lock(&clients_mutex);
+    num_clientes_ativos--;
+    pthread_mutex_unlock(&clients_mutex);
+    return NULL;
+}
+
 
 
 MessageT *network_receive(int client_socket) {
@@ -166,6 +239,9 @@ int network_send(int client_socket, MessageT *msg) {
 int network_server_close(int sockfd) {
     if (sockfd >= 0)
         close(sockfd);
+    pthread_mutex_destroy(&log_mutex);
+    pthread_mutex_destroy(&list_mutex);
+    pthread_mutex_destroy(&clients_mutex);
     return 0;
 }
 
@@ -174,4 +250,32 @@ void network_server_request_shutdown(void) {
         network_server_close(listening_socket);
         listening_socket = -1;
     }
+    
+    if (log != NULL) {
+        fclose(log);
+        log = NULL;
+    }
+}
+
+void print_log_request(MessageT *msg, const char *client_ip, int server_port) {
+    struct timeval tv;
+    gettimeofday(&tv, NULL);
+    switch(msg->opcode) {
+        case MESSAGE_T__OPCODE__OP_ADD:
+            fprintf(log, "%ld %s:%d REQUEST OP_ADD %s %s %d\n", tv.tv_sec, client_ip, server_port,msg->data->marca, msg->data->modelo, msg->data->ano);
+            break;
+        case MESSAGE_T__OPCODE__OP_DEL:
+            fprintf(log, "%ld %s:%d REQUEST OP_DEL %s\n", tv.tv_sec, client_ip, server_port, msg->data->modelo);
+            break;
+        case MESSAGE_T__OPCODE__OP_GET:
+            fprintf(log, "%ld %s:%d REQUEST OP_GET %s\n", tv.tv_sec, client_ip, server_port, msg->data->modelo);
+            break;
+        case MESSAGE_T__OPCODE__OP_ORDER:
+            fprintf(log, "%ld %s:%d REQUEST ORDER %d\n", tv.tv_sec, client_ip, server_port, msg->result);
+            break;
+        default:
+            fprintf(log, "%ld %s:%d REQUEST %d %d\n", tv.tv_sec, client_ip, server_port, msg->opcode, msg->c_type);
+            break;
+    }
+    fflush(log);
 }

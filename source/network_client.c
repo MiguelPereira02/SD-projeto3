@@ -51,6 +51,18 @@ int network_connect(struct rlist_t *rlist) {
         network_close(rlist);
         return -1;
     }
+    MessageT *connection = network_receive(rlist->sockfd);
+    if (connection == NULL) {
+        perror("Erro ao receber mensagem do servidor");
+        network_close(rlist);
+        return -1;
+    }
+    if(connection->opcode == MESSAGE_T__OPCODE__OP_BUSY ) {
+        message_t__free_unpacked(connection, NULL);
+        printf("Server busy. Try again later.\n");
+        network_close(rlist);
+        return -1;
+    }
     return 0;
 }
 

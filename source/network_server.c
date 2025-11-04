@@ -259,12 +259,11 @@ void network_server_request_shutdown(void) {
 
 const char* marca_to_string(Marca marca) {
     switch(marca) {
-        case MARCA__MARCA_TOYOTA: return "TOYOTA";
         case MARCA__MARCA_BMW: return "BMW";
         case MARCA__MARCA_RENAULT: return "RENAULT";
         case MARCA__MARCA_AUDI: return "AUDI";
         case MARCA__MARCA_MERCEDES: return "MERCEDES";
-        default: return "UNKNOWN";
+        default: return "TOYOTA";
     }
 }
 

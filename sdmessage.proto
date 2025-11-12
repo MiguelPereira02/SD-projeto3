@@ -37,7 +37,7 @@ message message_t {
         OP_ORDER = 70;
         OP_ERROR = 99;
         OP_BUSY = 100;
-        OP_READY = 101
+        OP_READY = 101;
     }
     Opcode opcode = 1;
 

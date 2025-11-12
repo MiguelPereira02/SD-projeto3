@@ -64,6 +64,3 @@ int data_replace(struct data_t *data, int ano, float preco, enum marca_t marca, 
 
     return 0;
 }
-
-
-

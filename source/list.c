@@ -215,4 +215,3 @@ int list_free_model_list(char **models){
     free(models);
     return 0;
 }
-

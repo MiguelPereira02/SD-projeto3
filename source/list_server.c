@@ -17,6 +17,7 @@
 
 static struct list_t *list_g = NULL;
 static int socket_g = -1;
+extern int num_clientes_ativos;
 
 
 void sigint_handler() {
@@ -68,6 +69,11 @@ int main(int argc, char **argv) {
         printf("Erro no servidor.\n");
     }
 
+    while(1) {
+        if (num_clientes_ativos == 0)
+            break;
+        sleep(1);
+    }
     network_server_close(socket_fd);
     list_skel_destroy(list);
     printf("A encerrar servidor...\n");

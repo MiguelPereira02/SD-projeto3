@@ -40,11 +40,11 @@ const char *combustivel_to_string(enum combustivel_t comb) {
 
 void client_add(struct rlist_t *rlist) {
     char *modelo = strtok(NULL, " ");
-    modelo[strcspn(modelo, "\n")] = 0;
     if (modelo == NULL) {
         printf("Uso: add <modelo> <ano> <preco> <marca:0-4> <combustivel:0-3>\n");
         return;
     }
+    modelo[strcspn(modelo, "\n")] = 0;
 
     char* ano_str = strtok(NULL, " ");
     if (ano_str == NULL) {
@@ -85,12 +85,28 @@ void client_add(struct rlist_t *rlist) {
         printf("Uso: add <modelo> <ano> <preco> <marca:0-4> <combustivel:0-3>\n");
         return;
     }
-    int combustivel_num = atoi(combustivel_str);
-    if (combustivel_num < 0 || combustivel_num > 3) {
+    int combustivel_num;
+    if (strcmp(combustivel_str, "0\n") == 0) {
+       combustivel_num = 0;
+    }
+    else {
+        combustivel_num = atoi(combustivel_str);
+        if (combustivel_num == 0){
+            printf("Uso : add <modelo> <ano> <preco> <marca:0-4> <combustivel:0-3>\n");
+            return;
+        }
+        else if (combustivel_num < 1 || combustivel_num > 3) {
         printf("Combustível inválido. Por favor introduza um número entre 0-3.\n");
         return;
+        }
     }
     enum combustivel_t combustivel = (enum combustivel_t)combustivel_num;
+
+    char *extra = strtok(NULL, " ");
+    if (extra != NULL) {
+        printf("Uso: add <modelo> <ano> <preco> <marca:0-4> <combustivel:0-3>\n");
+        return;
+    }
 
     struct data_t *data = data_create(ano, preco, marca, modelo, combustivel);
     if (data == NULL) {

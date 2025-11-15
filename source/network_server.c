@@ -29,7 +29,7 @@ typedef struct {
 } thread_args;
 
 static int listening_socket = -1;
-static int num_clientes_ativos = 0;
+int num_clientes_ativos = 0;
 static struct list_t *global_list = NULL;
 pthread_mutex_t log_mutex;
 pthread_mutex_t list_mutex;
@@ -160,6 +160,7 @@ void* client_handler_thread(void *arg) {
     fprintf(log_file, "%ld %s:%d CLOSE\n", tv.tv_sec, client_ip, server_port);
     fflush(log_file);
     pthread_mutex_unlock(&log_mutex);
+
     pthread_mutex_lock(&clients_mutex);
     num_clientes_ativos--;
     pthread_mutex_unlock(&clients_mutex);
@@ -274,6 +275,7 @@ int network_main_loop(int sockfd, struct list_t *list) {
             pthread_mutex_lock(&log_mutex);
             fprintf(log_file, "%ld %s:%d CONNECT\n", tv.tv_sec, client_ip, server_port);
             fflush(log_file);
+            
             pthread_mutex_unlock(&log_mutex);
             num_clientes_ativos++;
             pthread_mutex_unlock(&clients_mutex);

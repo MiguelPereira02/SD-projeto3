@@ -128,8 +128,8 @@ struct data_t **list_get_by_year(struct list_t *list, int ano){
         while (current != NULL) {
             if (current->data->ano == ano){
                 count++;
-                current = current->next;
             }       
+            current = current->next;
         }
     result = malloc((count + 1) * sizeof(struct data_t *));
     }

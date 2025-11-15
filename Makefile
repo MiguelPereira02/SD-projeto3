@@ -14,6 +14,7 @@ SRC_DIR = source
 OBJ_DIR = object
 LIB_DIR = lib
 INC_DIR = include
+BIN_DIR = binary
 
 LIB_SRCS = $(SRC_DIR)/data.c $(SRC_DIR)/list.c
 LIB_OBJS = $(OBJ_DIR)/data.o $(OBJ_DIR)/list.o
@@ -28,12 +29,12 @@ CLIENT_OBJS = $(OBJ_DIR)/list_client.o $(OBJ_DIR)/client_stub.o $(OBJ_DIR)/netwo
 SERVER_SRCS = $(SRC_DIR)/list_server.c $(SRC_DIR)/network_server.c $(SRC_DIR)/list_skel.c
 SERVER_OBJS = $(OBJ_DIR)/list_server.o $(OBJ_DIR)/network_server.o $(OBJ_DIR)/list_skel.o
 
-CLIENT_BIN = list_client
-SERVER_BIN = list_server
+CLIENT_BIN = $(BIN_DIR)/list_client
+SERVER_BIN = $(BIN_DIR)/list_server
 
 all: liblist list_client list_server
 
-$(OBJ_DIR) $(LIB_DIR):
+$(OBJ_DIR) $(LIB_DIR) $(BIN_DIR):
 	mkdir -p $@
 
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c | $(OBJ_DIR)
@@ -44,12 +45,12 @@ $(LIB_STATIC): $(LIB_OBJS) | $(LIB_DIR)
 
 liblist: $(LIB_STATIC)
 
-$(CLIENT_BIN): $(CLIENT_OBJS) $(COMMON_OBJS) $(LIB_STATIC)
+$(CLIENT_BIN): $(CLIENT_OBJS) $(COMMON_OBJS) $(LIB_STATIC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(CLIENT_OBJS) $(COMMON_OBJS) -L$(LIB_DIR) -llist -o $(CLIENT_BIN) $(LDFLAGS)
 
 list_client: $(CLIENT_BIN)
 
-$(SERVER_BIN): $(SERVER_OBJS) $(COMMON_OBJS) $(LIB_STATIC)
+$(SERVER_BIN): $(SERVER_OBJS) $(COMMON_OBJS) $(LIB_STATIC) | $(BIN_DIR)
 	$(CC) $(CFLAGS) $(SERVER_OBJS) $(COMMON_OBJS) -L$(LIB_DIR) -llist -o $(SERVER_BIN) $(LDFLAGS)
 
 list_server: $(SERVER_BIN)

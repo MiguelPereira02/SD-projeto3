@@ -1,4 +1,4 @@
-# Grupo 50 - Projeto 2
+# Grupo 50 - Projeto 3
 
 Projeto desenvolvido de acordo com as mensagens dos testes binários fornecidos.
 
